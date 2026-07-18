@@ -384,17 +384,28 @@ they derive new deterministic knowledge from facts Atlas already owned.
 
 Confidence classifies **how much evidence supported a dimension's conclusion**,
 not whether the conclusion is favourable. It is derived deterministically from
-sample size (the volume of evidence), not from opinion:
+sample size (the volume of evidence), not from opinion. v0.9.7 consolidated every
+dimension onto a single coherent helper:
 
-- `low` — empty or tiny sample (≤ 2 repositories / creation years).
-- `moderate` — small sample (3–9).
-- `high` — substantial sample (≥ 10).
+```go
+confidenceFor(sampleSize int, complete bool) Confidence
+```
 
-The thresholds are documented calibration constants (`confidenceLowSample`,
-`confidenceModerateSample` in `internal/intelligence/explain.go`), not magic
-numbers. Confidence is surfaced on every `DimensionView` so consumers can weigh
-conclusions by evidence volume. It never alters a Level; it explains the strength
-of the supporting observation set.
+which returns `min(sampleSufficiency, completeness)`:
+
+- **Sample sufficiency** (`confidenceForSample` in `internal/intelligence/explain.go`):
+  - `low` — empty or tiny sample (≤ 2 repositories / creation years).
+  - `moderate` — small sample (3–9).
+  - `high` — substantial sample (≥ 10).
+- **Completeness** — `complete == false` (e.g. a dimension computed before all
+  expected observations arrived) caps confidence at `moderate`; `complete == true`
+  lets sample sufficiency stand.
+
+The sample thresholds are documented calibration constants
+(`confidenceLowSample`, `confidenceModerateSample`), not magic numbers. Confidence
+is surfaced on every `DimensionView` so consumers can weigh conclusions by
+evidence volume. It never alters a Level; it explains the strength of the
+supporting observation set.
 
 ## 11. Explainability Model
 

@@ -17,6 +17,9 @@ func runDataset(args []string) error {
 	if len(args) > 0 && strings.EqualFold(strings.TrimSpace(args[0]), "preview") {
 		return runDatasetPreview(args[1:])
 	}
+	if len(args) > 0 && strings.EqualFold(strings.TrimSpace(args[0]), "validate") {
+		return runDatasetValidate(args[1:])
+	}
 
 	fs := flag.NewFlagSet("dataset", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
@@ -119,5 +122,36 @@ func runDatasetPreview(args []string) error {
 	}
 
 	printDatasetPreview(*datasetPath, indexData)
+	return nil
+}
+
+// runDatasetValidate replays a dataset through the Candidate Intelligence layer
+// and reports a deterministic validation summary: per-profile build success,
+// determinism (two builds produce byte-identical JSON), and aggregate counts.
+// It reuses the corpus captured for v0.9.x validation so regressions in the
+// interpretation layer are caught without re-hitting the GitHub API.
+func runDatasetValidate(args []string) error {
+	fs := flag.NewFlagSet("dataset validate", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	fs.Usage = func() { printDatasetHelp(fs.Output()) }
+	datasetPath := fs.String("dataset", defaultDatasetPath, "dataset file")
+
+	stop, err := parseFlagsOrHelp(fs, args)
+	if err != nil {
+		return err
+	}
+	if stop {
+		return nil
+	}
+	if len(fs.Args()) > 0 {
+		return fmt.Errorf("unexpected dataset validate argument %q", fs.Args()[0])
+	}
+
+	indexData, err := loadDataset(*datasetPath)
+	if err != nil {
+		return err
+	}
+
+	printDatasetValidate(*datasetPath, indexData)
 	return nil
 }

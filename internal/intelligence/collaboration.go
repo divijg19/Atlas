@@ -7,6 +7,16 @@ import (
 	"github.com/divijg19/Atlas/internal/repositoryintelligence"
 )
 
+// Collaboration calibration. A portfolio shows high collaboration (LevelHigh)
+// when any single external-engagement signal clears its documented threshold;
+// it shows moderate collaboration when any signal is merely present. These are
+// calibration thresholds, not magic numbers.
+const (
+	collaborationHighCollaborators = 5
+	collaborationHighWatchers      = 50
+	collaborationHighForks         = 10
+)
+
 // CollaborationIntelligence quantifies external engagement and shared ownership
 // across the portfolio. Aggregated from per-repository Repository Intelligence.
 type CollaborationIntelligence struct {
@@ -50,14 +60,14 @@ func buildCollaboration(repos []repositoryintelligence.RepositoryIntelligence) C
 	dim.TotalWatchers = watchers
 
 	switch {
-	case collaborators >= 5 || watchers >= 50 || forks >= 10:
+	case collaborators >= collaborationHighCollaborators || watchers >= collaborationHighWatchers || forks >= collaborationHighForks:
 		dim.Level = LevelHigh
 	case withCollab > 0 || forks > 0 || watchers > 0:
 		dim.Level = LevelModerate
 	default:
 		dim.Level = LevelLow
 	}
-	dim.Confidence = confidenceForSample(len(repos))
+	dim.Confidence = confidenceFor(len(repos), true)
 	dim.evidence = []evidence.EvidenceGroup{
 		groupFrom(repos, "collaboration", []string{"community"},
 			factItem("total collaborators", collaborators),

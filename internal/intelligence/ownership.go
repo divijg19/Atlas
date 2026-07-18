@@ -4,7 +4,17 @@ import (
 	"fmt"
 
 	"github.com/divijg19/Atlas/internal/evidence"
+	"github.com/divijg19/Atlas/internal/facts"
 	"github.com/divijg19/Atlas/internal/repositoryintelligence"
+)
+
+// Ownership calibration. A portfolio is considered original-dominated (High)
+// when at least ownershipHighRatio of repositories are original, and moderately
+// original (Moderate) at or above ownershipModerateRatio. These are documented
+// calibration thresholds, not magic numbers.
+const (
+	ownershipHighRatio     = 0.7
+	ownershipModerateRatio = 0.4
 )
 
 // OwnershipIntelligence quantifies how much of the portfolio is original work
@@ -18,12 +28,12 @@ type OwnershipIntelligence struct {
 	Confidence       Confidence
 }
 
-func buildOwnership(repos []repositoryintelligence.RepositoryIntelligence) OwnershipIntelligence {
+func buildOwnership(repos []repositoryintelligence.RepositoryIntelligence, f *facts.RepositoryFacts) OwnershipIntelligence {
 	dim := OwnershipIntelligence{}
 	dim.name = "ownership"
 
 	total := len(repos)
-	if total == 0 {
+	if total == 0 || f == nil {
 		dim.Level = LevelUnknown
 		dim.Confidence = ConfidenceLow
 		dim.summary = "Ownership is unknown (no repositories)."
@@ -33,28 +43,23 @@ func buildOwnership(repos []repositoryintelligence.RepositoryIntelligence) Owner
 		return dim
 	}
 
-	var original, forks, collaborators int
-	for _, r := range repos {
-		if !r.Governance.Fork {
-			original++
-		} else {
-			forks++
-		}
-		collaborators += r.Governance.Collaborators
-	}
-
-	ratio := float64(original) / float64(total)
+	// Originality and fork ratio are canonical RepositoryFacts aggregates; reading
+	// them here (rather than re-deriving from repos) keeps a single computation
+	// path for every portfolio ratio.
+	original := f.OriginalRepos
+	forks := f.ForkRepos
+	ratio := f.OriginalReposRatio()
 	dim.OriginalityRatio = ratio
-	dim.ForkRatio = float64(forks) / float64(total)
-	dim.Collaborators = collaborators
-	dim.Level = levelFromRatio(ratio, 0.7, 0.4)
-	dim.Confidence = confidenceForSample(len(repos))
+	dim.ForkRatio = f.ForkRatio
+	dim.Collaborators = f.TotalCollaborators
+	dim.Level = levelFromRatio(ratio, ownershipHighRatio, ownershipModerateRatio)
+	dim.Confidence = confidenceFor(len(repos), true)
 	dim.evidence = []evidence.EvidenceGroup{
 		groupFrom(repos, "ownership", []string{"governance"},
 			factItem("original repositories", original),
 			factItem("repositories", total),
 			factItem("fork repositories", forks),
-			factItem("total collaborators", collaborators),
+			factItem("total collaborators", f.TotalCollaborators),
 		),
 	}
 	dim.summary = fmt.Sprintf("Ownership is %s (%d%% of %d repositories are original).", dim.Level, pct(ratio), total)

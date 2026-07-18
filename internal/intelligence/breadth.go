@@ -7,6 +7,15 @@ import (
 	"github.com/divijg19/Atlas/internal/repositoryintelligence"
 )
 
+// Breadth calibration. A portfolio is broadly diverse (LevelBroad) when it
+// spans at least breadthBroadLangThreshold distinct languages, or when at least
+// half of its repositories use multiple languages. These are documented
+// calibration thresholds, not magic numbers.
+const (
+	breadthBroadLangThreshold    = 5
+	breadthBroadMultiLangDivisor = 2
+)
+
 // BreadthIntelligence quantifies language and stack diversity across the
 // portfolio. Aggregated from per-repository Repository Intelligence.
 type BreadthIntelligence struct {
@@ -52,14 +61,14 @@ func buildBreadth(repos []repositoryintelligence.RepositoryIntelligence) Breadth
 	dim.MaxLangInRepo = maxLang
 
 	switch {
-	case dim.DistinctLangs >= 5 || (total > 0 && multiLang >= total/2):
+	case dim.DistinctLangs >= breadthBroadLangThreshold || (total > 0 && multiLang >= total/breadthBroadMultiLangDivisor):
 		dim.Level = LevelBroad
 	case dim.DistinctLangs <= 1:
 		dim.Level = LevelNarrow
 	default:
 		dim.Level = LevelModerate
 	}
-	dim.Confidence = confidenceForSample(len(repos))
+	dim.Confidence = confidenceFor(len(repos), true)
 	dim.evidence = []evidence.EvidenceGroup{
 		groupFrom(repos, "breadth", []string{"technology"},
 			factItem("distinct languages", dim.DistinctLangs),

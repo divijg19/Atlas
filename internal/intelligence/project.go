@@ -7,6 +7,11 @@ import (
 	"github.com/divijg19/Atlas/internal/repositoryintelligence"
 )
 
+// Project calibration. A portfolio is characterized by a maturity majority:
+// broad when most repositories are mature, narrow when most are early. The
+// majority divisor (2) is a documented calibration constant, not a magic number.
+const projectMajorityDivisor = 2
+
 // ProjectIntelligence quantifies the scale and maturity distribution of the
 // portfolio's repositories. Aggregated from per-repository Repository
 // Intelligence.
@@ -56,14 +61,14 @@ func buildProject(repos []repositoryintelligence.RepositoryIntelligence) Project
 	dim.DistinctStacks = len(stackSet)
 
 	switch {
-	case total > 0 && mature >= total/2:
+	case total > 0 && mature >= total/projectMajorityDivisor:
 		dim.Level = LevelBroad
-	case total > 0 && early >= total/2:
+	case total > 0 && early >= total/projectMajorityDivisor:
 		dim.Level = LevelNarrow
 	default:
 		dim.Level = LevelModerate
 	}
-	dim.Confidence = confidenceForSample(len(repos))
+	dim.Confidence = confidenceFor(len(repos), true)
 	dim.evidence = []evidence.EvidenceGroup{
 		groupFrom(repos, "project", []string{"architecture", "lifecycle", "technology"},
 			factItem("total size (KB)", totalSize),

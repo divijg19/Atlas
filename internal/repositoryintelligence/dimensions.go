@@ -7,6 +7,37 @@ import (
 	"github.com/divijg19/Atlas/internal/facts"
 )
 
+// Calibration constants for repository-intelligence dimensions. Every threshold
+// below is a documented calibration choice, not a magic number; they are grouped
+// here so the Latitude of each level is reviewable in one place.
+const (
+	// Identity/Quality/Documentation ratio thresholds (fraction of observable
+	// signals present): high at or above the High value, moderate at or above
+	// the Moderate value.
+	repoSignalHighRatio   = 0.8
+	repoSignalModerateAlt = 0.75
+	repoSignalModerateDiv = 0.4
+
+	// Maintenance activity windows (days since last push). Mirrors the canonical
+	// windows in facts (MaintenanceActiveWindowDays / MaintenanceDormantWindowDays);
+	// kept local so repositoryintelligence owns its interpretation thresholds.
+	repoMaintenanceActiveDays  = 90
+	repoMaintenanceDormantDays = 365
+
+	// Delivery: a release within this many days counts as disciplined.
+	repoDeliveryRecentDays = 365
+
+	// Lifecycle age bands (days since creation).
+	repoLifecycleYoungDays  = 180
+	repoLifecycleMatureDays = 365
+
+	// Architecture/Complexity language and size bands.
+	repoArchitectureBroadLangs = 3
+	repoComplexityEmptyKB      = 0
+	repoComplexityLowKB        = 50
+	repoComplexityModerateKB   = 1000
+)
+
 // 1. Identity — is this repository clearly identified and distinguishable?
 type IdentityDimension struct {
 	dimensionBase
@@ -43,7 +74,7 @@ func buildIdentity(rc repoContext) IdentityDimension {
 	}
 	den := 4
 	ratio := float64(hits) / float64(den)
-	d.Level = levelFromRatio(ratio, 0.8, 0.4)
+	d.Level = levelFromRatio(ratio, repoSignalHighRatio, repoSignalModerateDiv)
 	if rc.vestige.Name == "" {
 		d.Confidence = ConfidenceLow
 	} else {
@@ -118,9 +149,9 @@ func buildMaintenance(rc repoContext) MaintenanceDimension {
 	switch {
 	case rc.vestige.Archived:
 		d.Level = LevelInactive
-	case rc.pushAgeDays <= 90:
+	case rc.pushAgeDays <= repoMaintenanceActiveDays:
 		d.Level = LevelMaintained
-	case rc.pushAgeDays <= 365:
+	case rc.pushAgeDays <= repoMaintenanceDormantDays:
 		d.Level = LevelDormant
 	default:
 		d.Level = LevelInactive
@@ -155,7 +186,7 @@ func buildDelivery(rc repoContext) DeliveryDimension {
 	switch {
 	case rc.vestige.ReleaseCount == 0:
 		d.Level = LevelUndisciplined
-	case rc.releaseAgeDays <= 365:
+	case rc.releaseAgeDays <= repoDeliveryRecentDays:
 		d.Level = LevelDisciplined
 	default:
 		d.Level = LevelModerate
@@ -193,9 +224,9 @@ func buildArchitecture(rc repoContext) ArchitectureDimension {
 	d.PrimaryLang = rc.primaryLang
 
 	switch {
-	case rc.vestige.Size == 0:
+	case rc.vestige.Size == repoComplexityEmptyKB:
 		d.Level = LevelEmpty
-	case rc.languageCount >= 3:
+	case rc.languageCount >= repoArchitectureBroadLangs:
 		d.Level = LevelBroad
 	case rc.languageCount == 1:
 		d.Level = LevelNarrow
@@ -324,7 +355,7 @@ func buildDocumentation(rc repoContext) DocumentationDimension {
 		hits++
 	}
 	ratio := float64(hits) / 3.0
-	d.Level = levelFromRatio(ratio, 0.75, 0.4)
+	d.Level = levelFromRatio(ratio, repoSignalModerateAlt, repoSignalModerateDiv)
 	d.Confidence = ConfidenceHigh
 	d.evidence = []evidence.EvidenceGroup{
 		groupFrom(rc, "documentation", []string{"Topics", "License", "DiscussionEnabled"},
@@ -370,7 +401,7 @@ func buildQuality(rc repoContext) QualityDimension {
 		hits++
 	}
 	ratio := float64(hits) / 4.0
-	d.Level = levelFromRatio(ratio, 0.75, 0.4)
+	d.Level = levelFromRatio(ratio, repoSignalModerateAlt, repoSignalModerateDiv)
 	d.Confidence = ConfidenceHigh
 	d.evidence = []evidence.EvidenceGroup{
 		groupFrom(rc, "quality", []string{"License", "DefaultBranchProtected", "CollaboratorCount", "DiscussionEnabled"},
@@ -400,11 +431,11 @@ func buildComplexity(rc repoContext) ComplexityDimension {
 	d.LanguageCount = rc.languageCount
 
 	switch {
-	case rc.vestige.Size == 0:
+	case rc.vestige.Size == repoComplexityEmptyKB:
 		d.Level = LevelEmpty
-	case rc.vestige.Size < 50:
+	case rc.vestige.Size < repoComplexityLowKB:
 		d.Level = LevelLow
-	case rc.vestige.Size < 1000:
+	case rc.vestige.Size < repoComplexityModerateKB:
 		d.Level = LevelModerate
 	default:
 		d.Level = LevelHigh
@@ -442,9 +473,9 @@ func buildLifecycle(rc repoContext) LifecycleDimension {
 	switch {
 	case rc.vestige.Archived:
 		d.Level = LevelInactive
-	case rc.ageDays < 180:
+	case rc.ageDays < repoLifecycleYoungDays:
 		d.Level = LevelEarly
-	case rc.ageDays >= 365 && rc.vestige.ReleaseCount > 0 && !rc.vestige.Template:
+	case rc.ageDays >= repoLifecycleMatureDays && rc.vestige.ReleaseCount > 0 && !rc.vestige.Template:
 		d.Level = LevelMature
 	default:
 		d.Level = LevelModerate
@@ -519,7 +550,7 @@ func buildRisk(rc repoContext) RiskDimension {
 	d := RiskDimension{}
 	d.name = "risk"
 	d.Archived = rc.vestige.Archived
-	d.Stale = rc.pushAgeDays > 365
+	d.Stale = rc.pushAgeDays > repoMaintenanceDormantDays
 	d.SingleOwner = rc.vestige.CollaboratorCount <= 1
 	d.NoLicense = !rc.hasLicense
 	d.IsFork = rc.vestige.Fork

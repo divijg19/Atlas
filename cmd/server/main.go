@@ -186,9 +186,11 @@ func searchHandler(w http.ResponseWriter, r *http.Request) {
 			result.Reasons,
 		)
 		// Attach the canonical Candidate Intelligence so search results explain
-		// why a candidate matched, using the single assembled Profile.
+		// why a candidate matched, using the single assembled Profile. Use the
+		// Profile's stored ReferenceTime so intelligence is reproducible and
+		// matches how the Profile was originally assembled.
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-		ci, err := intelligence.BuildCandidateIntelligence(ctx, &result.Profile, time.Now())
+		ci, err := intelligence.BuildCandidateIntelligence(ctx, &result.Profile, result.Profile.ReferenceTime)
 		cancel()
 		if err == nil {
 			proj.Intelligence = projection.IntelligenceView(ci)

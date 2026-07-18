@@ -9,6 +9,17 @@ import (
 	"github.com/divijg19/Atlas/internal/repositoryintelligence"
 )
 
+// Technology calibration. A single-language footprint (diversification at or
+// below technologySingleLangThreshold) is low; persistent focus (specialization
+// at or above technologySpecializationThreshold) is high; spanning at least
+// technologyBroadLangThreshold languages is broad. Documented constants, not
+// magic numbers.
+const (
+	technologySingleLangThreshold     = 1
+	technologySpecializationThreshold = 0.8
+	technologyBroadLangThreshold      = 5
+)
+
 func sortInts(s []int) {
 	sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
 }
@@ -48,7 +59,7 @@ func buildTechnology(repos []repositoryintelligence.RepositoryIntelligence, f *f
 		dim.Confidence = ConfidenceLow
 		dim.summary = "Technology is unknown (no language observations)."
 		dim.evidence = []evidence.EvidenceGroup{
-			groupFrom(repos, "technology", []string{"technology"}, factItem("creation years with languages", 0)),
+			groupFrom(repos, "technology", []string{"facts"}, factItem("creation years with languages", 0)),
 		}
 		return dim
 	}
@@ -73,13 +84,13 @@ func buildTechnology(repos []repositoryintelligence.RepositoryIntelligence, f *f
 	dim.Transitions = technologyTransitions(timeline, years)
 
 	dim.Level = technologyLevel(dim.Diversification, dim.Specialization)
-	dim.Confidence = confidenceForSample(len(years))
+	dim.Confidence = confidenceFor(len(years), true)
 	dim.evidence = []evidence.EvidenceGroup{
-		groupFrom(repos, "technology", []string{"technology"},
+		groupFrom(repos, "technology", []string{"facts"},
 			factItem("creation years with languages", len(years)),
 			factItem("distinct languages", dim.Diversification),
 			factItem("specialization", fmt.Sprintf("%.2f", dim.Specialization)),
-			factItem("technology transitions", dim.Transitions),
+			factItem("technologies adopted after first year", dim.Transitions),
 			factItem("latest-year languages", joinLang(dim.LatestLanguages)),
 		),
 	}
@@ -115,49 +126,41 @@ func technologySpecialization(timeline map[int][]string, years []int) (float64, 
 	return specialization, latestLangs
 }
 
-// technologyTransitions counts deterministic adoptions (a language first seen in
-// a later year) and drops (a language absent from any later year after earlier
-// appearance). Counts each language's net change once.
+// technologyTransitions counts the number of distinct languages adopted after a
+// candidate's first creation year. It is a deterministic, interpretable measure
+// of how many new technologies entered the portfolio over time: every language
+// present in some later year but absent from the earliest creation year counts
+// once. Languages present from the start, and languages that later dropped, do
+// not inflate the count. This avoids double-counting adoptions and drops for the
+// same language.
 func technologyTransitions(timeline map[int][]string, years []int) int {
+	if len(years) <= 1 {
+		return 0
+	}
 	sortInts(years)
-	seenBefore := make(map[string]bool)
-	everSeen := make(map[string]bool)
-	transitions := 0
-	for _, y := range years {
-		langs := timeline[y]
-		current := make(map[string]bool)
-		for _, l := range langs {
-			current[l] = true
-			if !seenBefore[l] {
-				transitions++ // adoption in this year
+	firstYear := years[0]
+	firstLangs := make(map[string]bool)
+	for _, l := range timeline[firstYear] {
+		firstLangs[l] = true
+	}
+	adopted := make(map[string]bool)
+	for _, y := range years[1:] {
+		for _, l := range timeline[y] {
+			if !firstLangs[l] {
+				adopted[l] = true
 			}
-			everSeen[l] = true
-		}
-		// Drop: a language seen before this year but absent now and never seen
-		// again in a later year is counted when we reach the last year it appears.
-		seenBefore = current
-	}
-	// Count drops: languages that appeared but are absent from the final year
-	// (and thus "dropped" by the latest footprint).
-	finalLangs := make(map[string]bool)
-	for _, l := range timeline[years[len(years)-1]] {
-		finalLangs[l] = true
-	}
-	for l := range everSeen {
-		if !finalLangs[l] {
-			transitions++
 		}
 	}
-	return transitions
+	return len(adopted)
 }
 
 func technologyLevel(diversification int, specialization float64) Level {
 	switch {
-	case diversification <= 1:
+	case diversification <= technologySingleLangThreshold:
 		return LevelLow // single-language footprint
-	case specialization >= 0.8:
+	case specialization >= technologySpecializationThreshold:
 		return LevelHigh // persistent focus despite breadth
-	case diversification >= 5:
+	case diversification >= technologyBroadLangThreshold:
 		return LevelBroad
 	default:
 		return LevelModerate

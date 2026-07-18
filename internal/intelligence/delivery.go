@@ -7,6 +7,14 @@ import (
 	"github.com/divijg19/Atlas/internal/repositoryintelligence"
 )
 
+// Delivery calibration. A portfolio is disciplined (High) when at least
+// deliveryHighRatio of repositories ship releases, and moderately disciplined
+// (Moderate) at or above deliveryModerateRatio.
+const (
+	deliveryHighRatio     = 0.5
+	deliveryModerateRatio = 0.2
+)
+
 // DeliveryIntelligence quantifies release discipline across the portfolio.
 // Aggregated from per-repository Repository Intelligence.
 type DeliveryIntelligence struct {
@@ -48,8 +56,8 @@ func buildDelivery(repos []repositoryintelligence.RepositoryIntelligence) Delive
 	dim.DisciplinedRatio = ratio
 	dim.ReleasedRepos = released
 	dim.TotalReleases = totalReleases
-	dim.Level = levelFromRatio(ratio, 0.5, 0.2)
-	dim.Confidence = confidenceForSample(len(repos))
+	dim.Level = levelFromRatio(ratio, deliveryHighRatio, deliveryModerateRatio)
+	dim.Confidence = confidenceFor(len(repos), true)
 	dim.evidence = []evidence.EvidenceGroup{
 		groupFrom(repos, "delivery", []string{"delivery"},
 			factItem("released repositories", released),

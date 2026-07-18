@@ -7,6 +7,14 @@ import (
 	"github.com/divijg19/Atlas/internal/repositoryintelligence"
 )
 
+// Documentation calibration. A portfolio is well-documented (High) when at
+// least documentationHighRatio of repositories are documented, and moderately
+// documented (Moderate) at or above documentationModerateRatio.
+const (
+	documentationHighRatio     = 0.6
+	documentationModerateRatio = 0.3
+)
+
 // DocumentationIntelligence quantifies how well the portfolio is documented.
 // Aggregated from the per-repository documentation dimension of Repository
 // Intelligence.
@@ -49,8 +57,8 @@ func buildDocumentation(repos []repositoryintelligence.RepositoryIntelligence) D
 	dim.DocumentedRatio = ratio
 	dim.DocumentedRepos = documented
 	dim.LicensedRepos = licensed
-	dim.Level = levelFromRatio(ratio, 0.6, 0.3)
-	dim.Confidence = confidenceForSample(len(repos))
+	dim.Level = levelFromRatio(ratio, documentationHighRatio, documentationModerateRatio)
+	dim.Confidence = confidenceFor(len(repos), true)
 	dim.evidence = []evidence.EvidenceGroup{
 		groupFrom(repos, "documentation", []string{"documentation"},
 			factItem("documented repositories", documented),

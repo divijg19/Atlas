@@ -20,6 +20,7 @@ import (
 	"github.com/divijg19/Atlas/internal/facts"
 	"github.com/divijg19/Atlas/internal/indicators"
 	"github.com/divijg19/Atlas/internal/observations"
+	"github.com/divijg19/Atlas/internal/repositoryintelligence"
 )
 
 // ProfileFetcher is the acquisition surface required to assemble a Profile.
@@ -52,6 +53,13 @@ func BuildProfile(ctx context.Context, fetcher ProfileFetcher, username string, 
 
 	repoFacts := facts.FromRepos(repos, referenceTime)
 
+	// Interpret each repository once and cache it on the Profile so Candidate
+	// Intelligence can aggregate deterministically without re-deriving it.
+	repoIntel := make([]repositoryintelligence.RepositoryIntelligence, 0, len(repos))
+	for _, r := range repos {
+		repoIntel = append(repoIntel, *repositoryintelligence.BuildRepositoryIntelligence(ctx, r, referenceTime))
+	}
+
 	userDTO, err := fetcher.FetchUser(ctx, username)
 	if err != nil {
 		return Profile{}, fmt.Errorf("fetch metadata for %q: %w", username, err)
@@ -74,12 +82,14 @@ func BuildProfile(ctx context.Context, fetcher ProfileFetcher, username string, 
 	signalValues := indicators.ExtractSignalsFromFacts(repoFacts, referenceTime)
 
 	return Profile{
-		Username:      username,
-		Signals:       indicators.SignalsToMap(signalValues),
-		Repositories:  repos,
-		Facts:         &repoFacts,
-		Metadata:      meta,
-		Contributions: contribSummary,
-		ActivityFacts: &activityFacts,
+		Username:        username,
+		Signals:         indicators.SignalsToMap(signalValues),
+		Repositories:    repos,
+		Facts:           &repoFacts,
+		Metadata:        meta,
+		Contributions:   contribSummary,
+		ActivityFacts:   &activityFacts,
+		RepositoryIntel: repoIntel,
+		ReferenceTime:   referenceTime,
 	}, nil
 }

@@ -9,6 +9,13 @@ import (
 	"github.com/divijg19/Atlas/internal/repositoryintelligence"
 )
 
+// Portfolio calibration. The overall portfolio size tier is broad at or above
+// portfolioBroadRepos repositories and moderate at or above portfolioModerateRepos.
+const (
+	portfolioBroadRepos    = 10
+	portfolioModerateRepos = 3
+)
+
 // PortfolioIntelligence is the overall characterization of the candidate's body
 // of work. Aggregated from per-repository Repository Intelligence plus account
 // metadata.
@@ -47,15 +54,15 @@ func buildPortfolio(repos []repositoryintelligence.RepositoryIntelligence, meta 
 	case total == 0:
 		dim.Level = LevelUnknown
 		dim.Confidence = ConfidenceLow
-	case total >= 10:
+	case total >= portfolioBroadRepos:
 		dim.Level = LevelBroad
-	case total >= 3:
+	case total >= portfolioModerateRepos:
 		dim.Level = LevelModerate
 	default:
 		dim.Level = LevelNarrow
 	}
 	if dim.Level != LevelUnknown {
-		dim.Confidence = confidenceForSample(len(repos))
+		dim.Confidence = confidenceFor(len(repos), true)
 	}
 	dim.evidence = []evidence.EvidenceGroup{
 		groupFrom(repos, "portfolio", []string{"risk"},
