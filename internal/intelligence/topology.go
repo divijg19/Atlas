@@ -55,9 +55,9 @@ func buildTopology(repos []repositoryintelligence.RepositoryIntelligence, f *fac
 	dim.Concentration = classifyConcentration(dim.OriginalityRatio, dim.MaintainedShare, dim.TopUpstreamShare)
 	dim.Level = topologyLevel(dim.Concentration)
 
-	dim.Confidence = confidenceForSample(f.TotalRepos)
+	dim.Confidence = confidenceFor(f.TotalRepos, true)
 	dim.evidence = []evidence.EvidenceGroup{
-		groupFrom(repos, "topology", []string{"governance", "maintenance", "health"},
+		groupFrom(repos, "topology", []string{"facts"},
 			factItem("original repositories", f.OriginalRepos),
 			factItem("repositories", f.TotalRepos),
 			factItem("originality ratio", fmt.Sprintf("%.2f", dim.OriginalityRatio)),

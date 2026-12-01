@@ -7,7 +7,6 @@ import (
 	"os"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/divijg19/Atlas/internal/engine"
 	"github.com/divijg19/Atlas/internal/evaluation"
@@ -122,8 +121,10 @@ func runQuery(args []string) error {
 			result.Reasons,
 		)
 		// Attach the canonical Candidate Intelligence so query results explain
-		// why a candidate matched, built from the same assembled Profile.
-		if ci, err := intelligence.BuildCandidateIntelligence(context.Background(), &result.Profile, time.Now()); err == nil {
+		// why a candidate matched, built from the same assembled Profile. Use the
+		// Profile's stored ReferenceTime so intelligence matches how the Profile
+		// was originally assembled.
+		if ci, err := intelligence.BuildCandidateIntelligence(context.Background(), &result.Profile, result.Profile.ReferenceTime); err == nil {
 			proj.Intelligence = projection.IntelligenceView(ci)
 		}
 		projections[i] = proj

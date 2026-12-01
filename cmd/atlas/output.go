@@ -1,14 +1,17 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/divijg19/Atlas/internal/engine"
 	indexpkg "github.com/divijg19/Atlas/internal/index"
+	"github.com/divijg19/Atlas/internal/intelligence"
 	"github.com/divijg19/Atlas/internal/projection"
 	"github.com/divijg19/Atlas/internal/provenance"
 )
@@ -432,4 +435,60 @@ func printSignalStatBlock(signal string, stats signalStats) {
 	fmt.Printf("  avg: %.2f\n", stats.Avg[signal])
 	fmt.Printf("  min: %.2f\n", stats.Min[signal])
 	fmt.Printf("  max: %.2f\n", stats.Max[signal])
+}
+
+// printDatasetValidate replays every profile through the Candidate Intelligence
+// layer and reports a deterministic validation summary. For each profile it
+// builds twice (using the profile's stored ReferenceTime) and asserts the two
+// builds are byte-identical, so any non-determinism or panic in the
+// interpretation layer is surfaced without touching the GitHub API.
+func printDatasetValidate(path string, indexData indexpkg.Index) {
+	profiles := indexData.All()
+
+	fmt.Println("Dataset validation:")
+	fmt.Printf("Path: %s\n", path)
+	fmt.Printf("Profiles: %d\n", len(profiles))
+	fmt.Println()
+
+	ok, fail, nonDeterministic := 0, 0, 0
+	for _, profile := range profiles {
+		ctx := context.Background()
+		ref := profile.ReferenceTime
+		if ref.IsZero() {
+			ref = time.Time{}
+		}
+
+		ci1, err1 := intelligence.BuildCandidateIntelligence(ctx, &profile, ref)
+		if err1 != nil {
+			fail++
+			fmt.Printf("  %s: ERROR (%v)\n", profile.Username, err1)
+			continue
+		}
+		ci2, err2 := intelligence.BuildCandidateIntelligence(ctx, &profile, ref)
+		if err2 != nil {
+			fail++
+			fmt.Printf("  %s: ERROR on replay (%v)\n", profile.Username, err2)
+			continue
+		}
+
+		b1, _ := json.Marshal(ci1)
+		b2, _ := json.Marshal(ci2)
+		if string(b1) != string(b2) {
+			nonDeterministic++
+			fmt.Printf("  %s: NON-DETERMINISTIC\n", profile.Username)
+			continue
+		}
+		ok++
+		fmt.Printf("  %s: ok\n", profile.Username)
+	}
+
+	fmt.Println()
+	fmt.Printf("valid: %d\n", ok)
+	fmt.Printf("errors: %d\n", fail)
+	fmt.Printf("non-deterministic: %d\n", nonDeterministic)
+	if fail == 0 && nonDeterministic == 0 {
+		fmt.Println("result: PASS")
+	} else {
+		fmt.Println("result: FAIL")
+	}
 }

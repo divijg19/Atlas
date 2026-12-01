@@ -23,19 +23,27 @@ func BuildCandidateIntelligence(ctx context.Context, p *index.Profile, reference
 		return nil, errors.New("intelligence: nil profile")
 	}
 
-	repos := make([]repositoryintelligence.RepositoryIntelligence, 0, len(p.Repositories))
-	for _, r := range p.Repositories {
-		repos = append(repos, *repositoryintelligence.BuildRepositoryIntelligence(ctx, r, referenceTime))
+	// Reuse the cached per-repository interpretation stored on the Profile when
+	// available; otherwise derive it from RepositoryVestige (e.g. when building
+	// from a Profile that was loaded without RepositoryIntel). This keeps the
+	// assembly deterministic and avoids recomputing Repository Intelligence on
+	// every search/query result.
+	repos := p.RepositoryIntel
+	if repos == nil {
+		repos = make([]repositoryintelligence.RepositoryIntelligence, 0, len(p.Repositories))
+		for _, r := range p.Repositories {
+			repos = append(repos, *repositoryintelligence.BuildRepositoryIntelligence(ctx, r, referenceTime))
+		}
 	}
 
 	ci := &CandidateIntelligence{
 		Username:      p.Username,
 		ReferenceTime: referenceTime,
-		Ownership:     buildOwnership(repos),
+		Ownership:     buildOwnership(repos, p.Facts),
 		Delivery:      buildDelivery(repos),
 		Breadth:       buildBreadth(repos),
 		Focus:         buildFocus(repos),
-		Maintenance:   buildMaintenance(repos),
+		Maintenance:   buildMaintenance(repos, p.Facts),
 		Project:       buildProject(repos),
 		Collaboration: buildCollaboration(repos),
 		Documentation: buildDocumentation(repos),

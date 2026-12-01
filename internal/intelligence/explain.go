@@ -23,17 +23,23 @@ func pct(ratio float64) int {
 	return int(ratio*100 + 0.5)
 }
 
-// confidenceForSample derives a dimension's confidence from the volume of
-// evidence supporting it: an empty or tiny sample yields low confidence, a
-// moderate sample yields moderate, and a substantial sample yields high. This
-// makes Confidence answer "how much evidence supports this conclusion?" rather
-// than being a constant. The thresholds are documented calibration constants,
-// not magic numbers.
+// Confidence calibration constants. Confidence reflects how much the underlying
+// observations support a dimension's conclusion. It is NOT a constant and it is
+// NOT a judgment of whether a conclusion is favourable — only how well-evidenced
+// it is. The thresholds are documented calibration constants, not magic numbers.
 const (
-	confidenceLowSample      = 2
+	// confidenceLowSample is the sample size at or below which a conclusion is
+	// too weakly supported to trust (e.g. a single repository).
+	confidenceLowSample = 2
+	// confidenceModerateSample is the sample size below which support is partial
+	// but informative; at or above it, the portfolio is large enough that the
+	// aggregate is not dominated by one outlier.
 	confidenceModerateSample = 10
 )
 
+// confidenceForSample measures sample sufficiency: how large the evidence base
+// is. An empty or tiny sample yields low confidence, a moderate sample yields
+// moderate, and a substantial sample yields high.
 func confidenceForSample(n int) Confidence {
 	switch {
 	case n <= confidenceLowSample:
@@ -43,6 +49,28 @@ func confidenceForSample(n int) Confidence {
 	default:
 		return ConfidenceHigh
 	}
+}
+
+// confidenceFor is the single canonical confidence computation used by every
+// dimension. It composes two orthogonal axes and returns the minimum, so that a
+// weakly-supported conclusion can never be marked confident:
+//
+//   - sample sufficiency: how many observations back the conclusion
+//     (confidenceForSample).
+//   - observation completeness: whether the observations the dimension actually
+//     needs were present. A dimension built over language data, for example,
+//     must not be marked confident when no languages were observed.
+//
+// Passing complete=true asserts the relevant observations existed; passing
+// complete=false (or a zero sample) floors confidence at low. Keeping the
+// computation in one place guarantees every dimension answers "how trustworthy
+// is this conclusion?" identically.
+func confidenceFor(sampleSize int, complete bool) Confidence {
+	sufficiency := confidenceForSample(sampleSize)
+	if !complete {
+		return ConfidenceLow
+	}
+	return sufficiency
 }
 
 func factItem(description string, value interface{}) evidence.Evidence {

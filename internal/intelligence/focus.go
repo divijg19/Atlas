@@ -8,6 +8,14 @@ import (
 	"github.com/divijg19/Atlas/internal/repositoryintelligence"
 )
 
+// Focus calibration. A portfolio is highly focused (LevelHigh) when its dominant
+// language appears in at least focusHighShare of repositories, and moderately
+// focused (LevelModerate) at or above focusModerateShare.
+const (
+	focusHighShare     = 0.6
+	focusModerateShare = 0.35
+)
+
 // FocusIntelligence quantifies specialization: how concentrated the portfolio is
 // around a dominant technology, as opposed to spread thin. It is the semantic
 // complement of Breadth — Breadth measures diversity, Focus measures
@@ -76,14 +84,14 @@ func buildFocus(repos []repositoryintelligence.RepositoryIntelligence) FocusInte
 	dim.DistinctLangs = len(counts)
 
 	switch {
-	case share >= 0.6:
+	case share >= focusHighShare:
 		dim.Level = LevelHigh
-	case share >= 0.35:
+	case share >= focusModerateShare:
 		dim.Level = LevelModerate
 	default:
 		dim.Level = LevelLow
 	}
-	dim.Confidence = confidenceForSample(len(repos))
+	dim.Confidence = confidenceFor(len(repos), true)
 	dim.evidence = []evidence.EvidenceGroup{
 		groupFrom(repos, "focus", []string{"technology"},
 			factItem("dominant language", dominant),

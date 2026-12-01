@@ -96,6 +96,7 @@ func printDatasetHelp(w io.Writer) {
 	fmt.Fprintln(w, "  atlas dataset info [--dataset dataset.json]")
 	fmt.Fprintln(w, "  atlas dataset preview [--dataset dataset.json]")
 	fmt.Fprintln(w, "  atlas dataset stats [--dataset dataset.json]")
+	fmt.Fprintln(w, "  atlas dataset validate [--dataset dataset.json]")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Options:")
 	fmt.Fprintln(w, "  --dataset string  Dataset file (default: dataset.json)")
@@ -107,6 +108,7 @@ func printDatasetHelp(w io.Writer) {
 	fmt.Fprintln(w, "  atlas dataset preview")
 	fmt.Fprintln(w, "  atlas dataset stats")
 	fmt.Fprintln(w, "  atlas dataset --json --dataset team.json")
+	fmt.Fprintln(w, "  atlas dataset validate")
 }
 
 func printSearchHelp(w io.Writer) {

@@ -7,6 +7,18 @@ import (
 	"github.com/divijg19/Atlas/internal/facts"
 )
 
+// Activity recency bands (days since last activity) map a stale account to a
+// decaying score. Documented calibration constants, not magic numbers.
+const (
+	activityRecentDays   = 30
+	activityActiveDays   = 90
+	activityDormantDays  = 180
+	activityRecentScore  = 1.0
+	activityActiveScore  = 0.7
+	activityDormantScore = 0.4
+	activityStaleScore   = 0.1
+)
+
 const (
 	SignalOwnership   = "ownership"
 	SignalConsistency = "consistency"
@@ -102,13 +114,13 @@ func activityFromTime(latest time.Time, now time.Time) float64 {
 	}
 	daysSinceLastUpdate := int(now.Sub(latest).Hours() / 24)
 	switch {
-	case daysSinceLastUpdate <= 30:
-		return 1.0
-	case daysSinceLastUpdate <= 90:
-		return 0.7
-	case daysSinceLastUpdate <= 180:
-		return 0.4
+	case daysSinceLastUpdate <= activityRecentDays:
+		return activityRecentScore
+	case daysSinceLastUpdate <= activityActiveDays:
+		return activityActiveScore
+	case daysSinceLastUpdate <= activityDormantDays:
+		return activityDormantScore
 	default:
-		return 0.1
+		return activityStaleScore
 	}
 }
