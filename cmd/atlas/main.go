@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime/debug"
 	"strings"
 )
 
@@ -12,8 +13,10 @@ const (
 	defaultDatasetPath = "dataset.json"
 	defaultQueryLimit  = 10
 	defaultQueryPreset = "strong"
-	cliVersion         = "v0.9.1"
 )
+
+// Set by release builds with -ldflags "-X main.cliVersion=<tag>".
+var cliVersion string
 
 func main() {
 	err := runCLI(os.Args[1:])
@@ -41,7 +44,14 @@ func runCLI(args []string) error {
 		printRootHelp(os.Stdout)
 		return nil
 	case "--version", "version":
-		fmt.Println(cliVersion)
+		version := cliVersion
+		if version == "" {
+			version = "(devel)"
+			if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+				version = info.Main.Version
+			}
+		}
+		fmt.Println(version)
 		return nil
 	case "build":
 		return runBuild(rest)
